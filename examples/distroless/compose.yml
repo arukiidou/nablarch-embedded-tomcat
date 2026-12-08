@@ -1,0 +1,23 @@
+# Dockerfile 版を compose で動かす。
+#   cd examples/distroless && docker compose up --build
+# 停止（SIGTERM → グレースフルシャットダウン）: docker compose stop
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: examples/distroless/Dockerfile
+    image: nablarch-embedded-tomcat-example:dockerfile
+    container_name: nablarch-embedded-tomcat-example
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    environment:
+      # 処理中のリクエストを待つ上限。stop_grace_period より短くする
+      SHUTDOWN_TIMEOUT_SECONDS: "20"
+    # ルートファイルシステムは読み取り専用。Tomcat の一時ディレクトリ（catalina.base / docBase）用に /tmp だけ書き込み可
+    read_only: true
+    tmpfs:
+      - /tmp
+    # docker compose stop は SIGTERM を送り、この時間を過ぎると SIGKILL
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    # distroless にはシェルも curl も無いため healthcheck は定義していない

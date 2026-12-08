@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component-configuration
+    xmlns="http://tis.co.jp/nablarch/component-configuration"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://tis.co.jp/nablarch/component-configuration ./component-configuration.xsd">
+
+  <!-- web.xml の di.config=rest-boot.xml で読まれる。E2Eテスト用の最小ハンドラキュー -->
+  <component name="webFrontController" class="nablarch.fw.web.servlet.WebFrontController">
+    <property name="handlerQueue">
+      <list>
+        <!-- HttpResponse をサーブレットのレスポンスに書き出す -->
+        <component class="nablarch.fw.web.handler.HttpResponseHandler"/>
+        <component class="com.example.tomcat.runtime.HelloHandler"/>
+      </list>
+    </property>
+  </component>
+</component-configuration>

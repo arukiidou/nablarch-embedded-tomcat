@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component-configuration
+    xmlns="http://tis.co.jp/nablarch/component-configuration"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://tis.co.jp/nablarch/component-configuration ./component-configuration.xsd">
+
+  <!-- web.xml の di.config=rest-boot.xml で読まれる。
+       nablarch-example-rest の rest-component-configuration.xml から、DB・セッション・マルチパートを除いた最小構成 -->
+
+  <!-- @Path の付いたリソースクラスからルーティングを作る -->
+  <component name="packageMapping" class="nablarch.integration.router.PathOptionsProviderRoutesMapping">
+    <property name="pathOptionsProvider">
+      <component class="nablarch.integration.router.jaxrs.JaxRsPathOptionsProvider">
+        <property name="applicationPath" value="/"/>
+        <property name="basePackage" value="com.example.app.action"/>
+      </component>
+    </property>
+    <property name="methodBinderFactory">
+      <component class="nablarch.fw.jaxrs.JaxRsMethodBinderFactory">
+        <property name="handlerList">
+          <!-- JSON ボディ変換 + Bean Validation（JerseyJaxRsHandlerListFactory の代わり） -->
+          <component class="com.example.app.jaxrs.EmbeddedJaxRsHandlerListFactory"/>
+        </property>
+      </component>
+    </property>
+  </component>
+
+  <component name="webFrontController" class="nablarch.fw.web.servlet.WebFrontController">
+    <property name="handlerQueue">
+      <list>
+        <component class="nablarch.fw.web.handler.HttpCharacterEncodingHandler"/>
+        <component class="nablarch.fw.handler.GlobalErrorHandler"/>
+        <component class="nablarch.fw.jaxrs.JaxRsResponseHandler">
+          <property name="errorResponseBuilder">
+            <component class="com.example.app.jaxrs.JsonErrorResponseBuilder"/>
+          </property>
+        </component>
+        <component-ref name="packageMapping"/>
+      </list>
+    </property>
+  </component>
+
+  <component name="initializer" class="nablarch.core.repository.initialization.BasicApplicationInitializer">
+    <property name="initializeList">
+      <list>
+        <component-ref name="packageMapping"/>
+      </list>
+    </property>
+  </component>
+</component-configuration>

@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.example</groupId>
+  <artifactId>nablarch-embedded-tomcat-example</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <name>Nablarch embedded Tomcat example (distroless: Jib / Dockerfile)</name>
+
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <hibernate-validator.version>8.0.6.Final</hibernate-validator.version>
+    <generated.package>com.example.generated.tomcat</generated.package>
+    <generated.dir>${project.build.directory}/generated-sources/tomcat</generated.dir>
+    <!-- 検証が済んだらダイジェストで固定する（タグが指すイメージが変わるため）。
+         2026-12-08 時点の nonroot のダイジェスト（マルチアーキのインデックス）:
+         gcr.io/distroless/java21-debian12@sha256:7e37784d94dccbf5ccb195c73b295f5ad00cd266512dfbac12eb9c3c28f8077d -->
+    <jib.from.image>gcr.io/distroless/java21-debian12:nonroot</jib.from.image>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.nablarch.profile</groupId>
+        <artifactId>nablarch-bom</artifactId>
+        <version>6u3</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.example</groupId>
+      <artifactId>nablarch-embedded-tomcat</artifactId>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
+      <groupId>com.nablarch.framework</groupId>
+      <artifactId>nablarch-fw-web</artifactId>
+    </dependency>
+
+    <!-- RESTful ウェブサービス（Nablarch の JAX-RS サポート）。JAX-RS の実装（Jersey など）は使わない -->
+    <dependency>
+      <groupId>com.nablarch.framework</groupId>
+      <artifactId>nablarch-fw-jaxrs</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nablarch.integration</groupId>
+      <artifactId>nablarch-router-adaptor</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nablarch.integration</groupId>
+      <artifactId>nablarch-jackson-adaptor</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.ws.rs</groupId>
+      <artifactId>jakarta.ws.rs-api</artifactId>
+      <version>3.1.0</version>
+    </dependency>
+    <dependency>
+      <!-- Nablarch が Jackson 2.17.1 でテストしている（Jakarta RESTful Web Services アダプタのドキュメント） -->
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.17.1</version>
+    </dependency>
+
+    <!-- Bean Validation -->
+    <dependency>
+      <groupId>com.nablarch.framework</groupId>
+      <artifactId>nablarch-core-validation-ee</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nablarch.framework</groupId>
+      <artifactId>nablarch-core-message</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.hibernate.validator</groupId>
+      <artifactId>hibernate-validator</artifactId>
+      <version>${hibernate-validator.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- 1. server.xml / web.xml から ServerXml.java / WebXml.java を生成する（別JVMで実行） -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.8.0</version>
+        <executions>
+          <execution>
+            <id>generate-tomcat-sources</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>java</executable>
+              <classpathScope>compile</classpathScope>
+              <arguments>
+                <argument>-classpath</argument>
+                <classpath/>
+                <argument>com.example.tomcat.codegen.TomcatXml2Java</argument>
+                <argument>--server-xml</argument>
+                <argument>${project.basedir}/src/main/tomcat/server.xml</argument>
+                <argument>--web-xml</argument>
+                <argument>${project.basedir}/src/main/webapp/WEB-INF/web.xml</argument>
+                <argument>--package</argument>
+                <argument>${generated.package}</argument>
+                <argument>--output</argument>
+                <argument>${generated.dir}</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- 2. 生成先をソースルートに加える -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.9.0</version>
+        <executions>
+          <execution>
+            <id>add-tomcat-sources</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>add-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>${generated.dir}</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.1</version>
+      </plugin>
+
+      <!-- Dockerfile 版用: 実行時の依存 jar を target/libs に集める（Jib 版では使わない） -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.11.0</version>
+        <executions>
+          <execution>
+            <id>copy-runtime-libs</id>
+            <phase>package</phase>
+            <goals>
+              <goal>copy-dependencies</goal>
+            </goals>
+            <configuration>
+              <includeScope>runtime</includeScope>
+              <outputDirectory>${project.build.directory}/libs</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- 3. distroless をベースにイメージを作る（Dockerfile 不要。jib:buildTar なら Docker デーモンも不要） -->
+      <plugin>
+        <groupId>com.google.cloud.tools</groupId>
+        <artifactId>jib-maven-plugin</artifactId>
+        <version>3.5.3</version>
+        <configuration>
+          <from>
+            <image>${jib.from.image}</image>
+          </from>
+          <to>
+            <image>${project.artifactId}</image>
+            <tags>
+              <tag>${project.version}</tag>
+            </tags>
+          </to>
+          <container>
+            <mainClass>com.example.app.Main</mainClass>
+            <ports>
+              <port>8080</port>
+            </ports>
+            <jvmFlags>
+              <!-- Tomcat の JULI ログマネージャ。JDK 既定のログマネージャだと、SIGTERM 後のシャットダウンフック中のログ
+                   （グレースフルシャットダウンの開始・完了など）が出力されない -->
+              <jvmFlag>-Djava.util.logging.manager=org.apache.juli.ClassLoaderLogManager</jvmFlag>
+              <!-- スタンドアロン Tomcat の起動スクリプトが付けるオプション（メモリリーク検出用） -->
+              <jvmFlag>--add-opens=java.base/java.lang=ALL-UNNAMED</jvmFlag>
+              <jvmFlag>--add-opens=java.base/java.io=ALL-UNNAMED</jvmFlag>
+              <jvmFlag>--add-opens=java.base/java.util=ALL-UNNAMED</jvmFlag>
+              <jvmFlag>--add-opens=java.base/java.util.concurrent=ALL-UNNAMED</jvmFlag>
+              <jvmFlag>--add-opens=java.rmi/sun.rmi.transport=ALL-UNNAMED</jvmFlag>
+            </jvmFlags>
+            <!-- user は distroless の nonroot（65532）をそのまま使う -->
+          </container>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
